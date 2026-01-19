@@ -60,7 +60,7 @@ class Encoder(tf.keras.layers.Layer):
         
         # Pass through encoder blocks
         for enc_layer in self.enc_layers:
-            x = enc_layer(x, mask, training=training)
+            x = enc_layer(x, mask=mask, training=training)
         
         return x
 

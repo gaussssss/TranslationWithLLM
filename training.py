@@ -175,7 +175,7 @@ def train():
     print("Entraînement terminé!")
     
     # Sauvegarder le modèle
-    transformer.save_weights('transformer_weights.h5')
+    transformer.save_weights('transformer.weights.h5')
     print("Poids sauvegardés dans 'transformer_weights.h5'")
     
     return transformer, history

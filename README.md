@@ -15,6 +15,10 @@ Un projet éducatif pour comprendre l'architecture Transformer du papier "Attent
 └── notebook_exploration.ipynb # Notebook interactif
 ```
 
+## Intégrales
+$$\int_{0}^{\infty} e^{-x^2} dx = \frac{\sqrt{\pi}}{2}$$
+
+
 ## Installation
 
 ```bash
