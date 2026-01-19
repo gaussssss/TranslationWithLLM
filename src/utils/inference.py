@@ -10,8 +10,7 @@ Stratégies :
 
 import tensorflow as tf
 import numpy as np
-from transformer import Transformer
-from transformer_blocks import create_look_ahead_mask
+from ..models import Transformer, create_look_ahead_mask
 
 
 def greedy_decode(transformer, encoder_input, max_len, vocab_size):
@@ -29,7 +28,7 @@ def greedy_decode(transformer, encoder_input, max_len, vocab_size):
     # Génération
     for _ in range(max_len - 1):
         # Forward pass du décodeur
-        from transformer_blocks import create_look_ahead_mask
+        from ..models.transformer_blocks import create_look_ahead_mask
         
         target_seq_len = tf.shape(decoder_input)[1]
         look_ahead_mask = create_look_ahead_mask(target_seq_len)

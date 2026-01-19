@@ -11,8 +11,8 @@ Architecture complète du papier.
 """
 
 import tensorflow as tf
-from positional_encoding import PositionalEncoding
-from transformer_blocks import (
+from .positional_encoding import PositionalEncoding
+from .transformer_blocks import (
     EncoderBlock, DecoderBlock,
     create_padding_mask, create_look_ahead_mask
 )

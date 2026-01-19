@@ -8,65 +8,11 @@ au lieu de vocabulaires fixes.
 
 import tensorflow as tf
 import numpy as np
-from transformer import Transformer
-from tokenization import BPETokenizer, create_translation_tokenizers
-
-
-# ============================================================
-# DATASET DE TRADUCTION
-# ============================================================
-
-# Paires de phrases (français, anglais)
-TRANSLATION_PAIRS = [
-    # Phrases simples avec "être"
-    ("je suis ici", "i am here"),
-    ("tu es grand", "you are big"),
-    ("il est petit", "he is small"),
-    ("elle est ici", "she is here"),
-    ("nous sommes ici", "we are here"),
-    
-    # Phrases avec "manger"
-    ("je mange une pomme", "i eat a apple"),
-    ("tu manges le chat", "you eat the cat"),
-    ("il mange un café", "he eats a coffee"),
-    ("elle mange une pomme", "she eats a apple"),
-    
-    # Phrases avec "aimer"
-    ("je aime le chat", "i love the cat"),
-    ("tu aimes le chien", "you love the dog"),
-    ("il aime le café", "he loves the coffee"),
-    ("elle aime la pomme", "she loves the apple"),
-    ("nous aimons le chat", "we love the cat"),
-    
-    # Phrases avec "vouloir"
-    ("je veux un café", "i want a coffee"),
-    ("tu veux une pomme", "you want a apple"),
-    ("il veut le chat", "he wants the cat"),
-    ("elle veut un chien", "she wants a dog"),
-    ("nous voulons le café", "we want the coffee"),
-    
-    # Phrases avec adjectifs
-    ("le chat est grand", "the cat is big"),
-    ("le chien est petit", "the dog is small"),
-    ("le café est bon", "the coffee is good"),
-    ("la pomme est mauvais", "the apple is bad"),
-    
-    # Phrases un peu plus longues
-    ("je aime le grand chat", "i love the big cat"),
-    ("elle veut un bon café", "she wants a good coffee"),
-    ("nous mangeons une pomme ici", "we eat a apple here"),
-    ("tu aimes le petit chien", "you love the small dog"),
-    
-    # Avec "et" / "ou"
-    ("je aime le chat et le chien", "i love the cat and the dog"),
-    ("tu veux café ou eau", "you want coffee or water"),
-]
-
-# Tokens spéciaux
-PAD_TOKEN = 0
-START_TOKEN = 1
-END_TOKEN = 2
-UNK_TOKEN = 3
+from pathlib import Path
+from ..models import Transformer
+from ..tokenization import BPETokenizer, create_translation_tokenizers
+from ..utils import loss_function, accuracy_function
+from ..tasks.translation_task import TRANSLATION_PAIRS, PAD_TOKEN, START_TOKEN, END_TOKEN, UNK_TOKEN
 
 
 # ============================================================
@@ -152,33 +98,15 @@ def prepare_dataset(fr_tokenizer, en_tokenizer, max_len=32):
     
     return tf.constant(inputs, dtype=tf.int32), tf.constant(targets, dtype=tf.int32)
 
-
 # ============================================================
-# LOSS & ACCURACY FUNCTIONS
+# TRAINING STEP (customisé pour la traduction)
 # ============================================================
-
-def loss_function(y_true, y_pred):
-    """Categorical crossentropy avec masquage du padding."""
-    mask = tf.cast(tf.not_equal(y_true, PAD_TOKEN), tf.float32)
-    loss = tf.keras.losses.sparse_categorical_crossentropy(
-        y_true, y_pred, from_logits=True
-    )
-    loss *= mask
-    return tf.reduce_sum(loss) / tf.reduce_sum(mask)
-
-
-def accuracy_function(y_true, y_pred):
-    """Accuracy avec masquage du padding."""
-    mask = tf.cast(tf.not_equal(y_true, PAD_TOKEN), tf.float32)
-    predictions = tf.argmax(y_pred, axis=-1)
-    predictions = tf.cast(predictions, tf.int32)
-    correct = tf.cast(tf.equal(y_true, predictions), tf.float32)
-    correct *= mask
-    return tf.reduce_sum(correct) / tf.reduce_sum(mask)
-
 
 def train_step(model, inputs, targets, optimizer):
-    """Une étape d'entraînement."""
+    """
+    Une étape d'entraînement customisée pour la traduction.
+    Gère le decoder_input (sans le dernier token) et les labels (sans le premier token).
+    """
     # Les targets pour le décodeur (sans le dernier token)
     decoder_input = targets[:, :-1]
     # Les labels (sans le premier token START)
@@ -216,11 +144,11 @@ def train_translation_model(fr_tokenizer, en_tokenizer, num_epochs=100, learning
     target_vocab_size = en_tokenizer.get_vocab_size()
     
     print("=" * 60)
-    print("ENTRAÎNEMENT: Mini-Traduction FR → EN (avec BPE)")
+    print("ENTRAINEMENT: Mini-Traduction FR -> EN (avec BPE)")
     print("=" * 60)
     
     # Créer le modèle
-    print("\nCréation du modèle...")
+    print("\nCreation du modele...")
     transformer = Transformer(
         num_layers=num_layers,
         d_model=d_model,
@@ -263,9 +191,14 @@ def train_translation_model(fr_tokenizer, en_tokenizer, num_epochs=100, learning
     print("-" * 60)
     print("Entraînement terminé!")
     
-    # Sauvegarder
-    transformer.save_weights('translation_weights_bpe.weights.h5')
-    print("Poids sauvegardés: translation_weights_bpe.weights.h5")
+    # Sauvegarder dans weights/
+    from pathlib import Path
+    weights_dir = Path(__file__).parent.parent.parent / "weights"
+    weights_dir.mkdir(exist_ok=True)
+    weights_path = weights_dir / "translation_weights_bpe.weights.h5"
+    
+    transformer.save_weights(str(weights_path))
+    print(f"Poids sauvegardés: {weights_path}")
     
     return transformer, history
 
@@ -287,7 +220,7 @@ def translate(transformer, french_sentence, fr_tokenizer, en_tokenizer, max_len=
     Returns:
         english_sentence: Traduction anglaise (string)
     """
-    from transformer_blocks import create_look_ahead_mask
+    from ..models.transformer_blocks import create_look_ahead_mask
     
     # Tokenizer l'input
     input_tokens = tokenize(french_sentence, fr_tokenizer) + [END_TOKEN]
@@ -334,20 +267,58 @@ def translate(transformer, french_sentence, fr_tokenizer, en_tokenizer, max_len=
 # TEST
 # ============================================================
 
-if __name__ == "__main__":
+def load_or_create_tokenizers(vocab_size=300):
+    """
+    Charge les tokenizers existants ou les crée s'ils n'existent pas.
+    
+    Returns:
+        fr_tokenizer, en_tokenizer, vocab_fr_size, vocab_en_size
+    """
+    from pathlib import Path
+    
+    weights_dir = Path(__file__).parent.parent.parent / "weights"
+    fr_path = weights_dir / "tokenizer_fr.json"
+    en_path = weights_dir / "tokenizer_en.json"
+    
+    # Charger si existants
+    if fr_path.exists() and en_path.exists():
+        print("Tokenizers trouvés dans weights/")
+        fr_tokenizer = BPETokenizer()
+        fr_tokenizer.load(str(fr_path))
+        
+        en_tokenizer = BPETokenizer()
+        en_tokenizer.load(str(en_path))
+    else:
+        print("Tokenizers non trouvés, création en cours...")
+        fr_tokenizer, en_tokenizer = create_translation_tokenizers(
+            TRANSLATION_PAIRS,
+            vocab_size=vocab_size
+        )
+    
+    return fr_tokenizer, en_tokenizer, fr_tokenizer.get_vocab_size(), en_tokenizer.get_vocab_size()
+
+
+def main(epochs=50, vocab_size=300):
+    """
+    Fonction principale pour entraîner le modèle de traduction.
+    
+    Args:
+        epochs: Nombre d'epochs d'entraînement
+        vocab_size: Taille du vocabulaire BPE
+    """
     print("TEST: Translation Task avec BPE Tokenization\n")
     
-    # Créer les tokenizers
-    fr_tokenizer, en_tokenizer, vocab_fr, vocab_en = create_tokenizers(vocab_size=300)
+    # Créer/charger les tokenizers
+    fr_tokenizer, en_tokenizer, vocab_fr, vocab_en = load_or_create_tokenizers(vocab_size)
     
-    print(f"\n✓ Tokenizers créés")
+    print(f"\nTokenizers chargés/créés")
     print(f"  FR vocab size: {vocab_fr}")
     print(f"  EN vocab size: {vocab_en}")
     
     # Entraîner le modèle
     transformer, history = train_translation_model(
         fr_tokenizer, en_tokenizer,
-        num_epochs=150,
+        num_epochs=epochs,
         learning_rate=0.001
     )
     
@@ -365,7 +336,11 @@ if __name__ == "__main__":
     
     for fr_sent in test_sentences:
         en_trans = translate(transformer, fr_sent, fr_tokenizer, en_tokenizer)
-        print(f"\n🇫🇷 {fr_sent}")
-        print(f"🇬🇧 {en_trans}")
+        print(f"\nfr {fr_sent}")
+        print(f"en {en_trans}")
     
-    print("\n✓ Test terminé!")
+    print("\nTest terminé!")
+
+
+if __name__ == "__main__":
+    main(epochs=100, vocab_size=300)

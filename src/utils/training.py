@@ -13,7 +13,7 @@ peut apprendre les dépendances basiques.
 
 import tensorflow as tf
 import numpy as np
-from transformer import Transformer
+from ..models import Transformer
 
 
 # Génération de données

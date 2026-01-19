@@ -20,7 +20,7 @@ Chaque bloc (Encoder et Decoder) a la structure :
 """
 
 import tensorflow as tf
-from multi_head_attention import MultiHeadAttention
+from .multi_head_attention import MultiHeadAttention
 
 
 def feed_forward_network(d_model, dff):

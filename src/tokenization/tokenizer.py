@@ -10,6 +10,10 @@ from pathlib import Path
 from tokenizers import Tokenizer, models, trainers, pre_tokenizers, processors
 import tensorflow as tf
 
+# Répertoire pour stocker les tokenizers
+WEIGHTS_DIR = Path(__file__).parent.parent.parent / "weights"
+WEIGHTS_DIR.mkdir(exist_ok=True)
+
 
 class BPETokenizer:
     """
@@ -27,14 +31,22 @@ class BPETokenizer:
         self.tokenizer = None
         self.special_tokens = ["<PAD>", "<START>", "<END>", "<UNK>"]
     
-    def train(self, texts, output_path="tokenizer.json"):
+    def train(self, texts, output_path=None):
         """
         Entraîne le tokenizer BPE sur un corpus de textes.
         
         Args:
             texts: Liste de textes pour l'entraînement
-            output_path: Chemin pour sauvegarder le tokenizer
+            output_path: Chemin pour sauvegarder le tokenizer (optionnel, weights/ par défaut)
         """
+        # Par défaut, sauvegarder dans weights/
+        if output_path is None:
+            output_path = WEIGHTS_DIR / "tokenizer.json"
+        else:
+            output_path = Path(output_path)
+            if output_path.parent == Path(".") or not output_path.parent.is_absolute():
+                output_path = WEIGHTS_DIR / output_path.name
+        
         print(f"🔧 Entraînement du tokenizer BPE (vocab_size={self.vocab_size})...")
         
         # Créer le tokenizer
@@ -57,7 +69,7 @@ class BPETokenizer:
         tokenizer.post_processor = processors.ByteLevel(trim_offsets=True)
         
         # Sauvegarder
-        tokenizer.save(output_path)
+        tokenizer.save(str(output_path))
         self.tokenizer = tokenizer
         
         print(f"✓ Tokenizer sauvegardé: {output_path}")
@@ -65,14 +77,21 @@ class BPETokenizer:
         
         return self
     
-    def load(self, path="tokenizer.json"):
+    def load(self, path=None):
         """
         Charge un tokenizer sauvegardé.
         
         Args:
-            path: Chemin du fichier tokenizer.json
+            path: Chemin du fichier tokenizer.json (dans weights/ par défaut)
         """
-        self.tokenizer = Tokenizer.from_file(path)
+        if path is None:
+            path = WEIGHTS_DIR / "tokenizer.json"
+        else:
+            path = Path(path)
+            if path.parent == Path(".") or not path.parent.is_absolute():
+                path = WEIGHTS_DIR / path.name
+        
+        self.tokenizer = Tokenizer.from_file(str(path))
         print(f"✓ Tokenizer chargé: {path}")
         return self
     
@@ -139,6 +158,7 @@ def create_translation_tokenizers(translation_pairs, vocab_size=500):
     print("\n" + "="*60)
     print("CRÉATION DES TOKENIZERS BPE")
     print("="*60)
+    print(f"Sauvegarde dans: {WEIGHTS_DIR}/")
     
     print("\n🇫🇷 Tokenizer Français:")
     fr_tokenizer = BPETokenizer(vocab_size=vocab_size)
@@ -183,7 +203,7 @@ def tokenize_pair(fr_text, en_text, fr_tokenizer, en_tokenizer, max_len=32):
 
 # Test
 if __name__ == "__main__":
-    from translation_task import TRANSLATION_PAIRS
+    from ..tasks.translation_task import TRANSLATION_PAIRS
     
     print("Test de tokenization BPE\n")
     
