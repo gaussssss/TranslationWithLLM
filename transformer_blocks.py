@@ -68,7 +68,6 @@ class EncoderBlock(tf.keras.layers.Layer):
         """
         
         # Multi-Head Attention
-        print("x shape:", x.shape)
         attn_output, _ = self.mha(x, x, x, mask)
         attn_output = self.dropout1(attn_output, training=training)
         out1 = self.layernorm1(x + attn_output)  # Add & Norm

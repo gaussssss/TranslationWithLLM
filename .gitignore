@@ -76,6 +76,9 @@ ehthumbs.db
 saved_model/
 checkpoint/
 
+# Tokenizer files
+tokenizer_*.json
+
 # Jupyter Notebook
 .ipynb_checkpoints/
 
